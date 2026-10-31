@@ -31,6 +31,4 @@ async def ready(settings: Settings = Depends(get_settings)) -> JSONResponse:  # 
         checks["database"] = f"error: {type(exc).__name__}"
     checks["external_llm"] = "enabled" if settings.external_llm_enabled else "disabled"
     ok = checks.get("database") == "ok" and checks.get("pgvector") == "ok"
-    return JSONResponse(
-        {"status": "ok" if ok else "degraded", "checks": checks}, status_code=200 if ok else 503
-    )
+    return JSONResponse({"status": "ok" if ok else "degraded", "checks": checks}, status_code=200 if ok else 503)

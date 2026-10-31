@@ -73,7 +73,8 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(default=50, gt=0)
     max_pages: int = Field(default=100, gt=0)
     parser_timeout_s: int = Field(default=60, gt=0)
-    parser_memory_mb: int = Field(default=1024, gt=0)
+    # address-space limit (RLIMIT_AS), not RSS: importing PyMuPDF + pydantic maps ~1.3 GB virtual (RSS ~160 MB)
+    parser_memory_mb: int = Field(default=2048, ge=1536)
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

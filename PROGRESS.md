@@ -95,3 +95,117 @@ Approved by the founder ("done"), who also installed `postgresql-18`, `postgresq
 1. Create the Supabase dev project following `docs/supabase_setup.md`, apply the migration, run the smoke check.
 2. Decide on the first commit and whether to create a private GitHub repo (CI runs only there).
 3. Fill `docs/provider_policies.md` before any external LLM use (Phase 4).
+
+## 2026-10-31 — Phase 2 approved locally; first commit; Phase 3 implemented
+
+**Phase 2 status: locally validated.** Hosted Supabase checks (migration, RLS check, export/restore drill) are
+**pending**: `backend/.env` does not exist yet. The founder will create the project and write the keys there; no
+secrets in chat.
+
+**First commit** (founder-authorised): `cc030c98aef2bf3f6673ee3bda1befafd3e14f53` on `main`, 93 files.
+Pre-commit checks run: `git status`/staged list reviewed; `backend/.env`, `frontend/.env*` confirmed ignored;
+grep scan of the staged diff for key/token/password patterns found only the throwaway CI container credential
+`ci:ci`; no PDFs, dumps, DB files, venvs, node_modules or build output staged. Fixed before committing:
+`frontend/.gitignore` (from create-next-app) ignored `.env.example`; added `!.env.example`.
+
+**GitHub repository: not created.** `gh` CLI is not installed and GitHub login is interactive. Needs the founder:
+`sudo apt install gh && gh auth login`. Then the repo can be created private and CI enabled.
+
+**Phase 3 (PDF ingestion), implemented. Not committed yet.** Design note: `docs/12_phase3_ingestion.md`;
+API: `docs/api/ingestion.md` + generated `docs/api/openapi.json`.
+- Endpoints: `POST /v1/papers`, `GET /v1/papers`, `GET /v1/papers/{id}`, `GET /v1/papers/{id}/pages/{n}`,
+  `GET /v1/papers/{id}/sections`, `DELETE /v1/papers/{id}`, `DELETE /v1/papers?confirm=delete-all`, `GET /v1/jobs/{id}`.
+- Pipeline: streaming body-size cap, then strict signature check, SHA-256, hash-based dedupe, content-addressed storage
+  key, Postgres job queue, sandboxed PyMuPDF parser (separate process, rlimits, timeout, empty env), column-aware
+  text with offsets, metadata (incl. arXiv ID/DOI, hidden-text count, image-only pages), basic section detection
+  (outline first, then typography), transactional persistence, purge with shared-document reference counting.
+- Migration `0002_ingestion` (up/down/up verified on the local cluster).
+- New dependency: `python-multipart` only. No ML/GPU packages, no LLM calls.
+- Changes found during implementation (details in docs/12):
+  - The 1 KB-tolerant PDF header check let an HTML polyglot through, so the header is now required at byte 0.
+  - A parser bug produced `"\n\n"` text for blank PDFs; fixed.
+  - `PARSER_MEMORY_MB` default raised 1024 → 2048: it is an address-space limit, and the imports alone need ~1.3 GB
+    virtual (measured; RSS ~157 MB on a 40-page PDF).
+  - One engine per event loop (asyncpg loop binding).
+  - Local blob store I/O moved off the event loop.
+- `docs/configuration.md`: updated only the `PARSER_MEMORY_MB` default row.
+
+**Test commands and actual results (2026-10-31, local laptop, private Postgres 18 cluster)**
+```
+cd backend && scripts/localdb.sh start
+uv run pytest -q                      -> 103 passed, 1 warning in 50.03s
+uv run pytest -q -m "not integration" -> 69 passed in 24.56s
+uv run pytest -q -m integration       -> 34 passed in 27.10s
+uv run pytest -q --cov=researchmate   -> TOTAL 91% (1265 stmts, 114 missed)
+uv run ruff check . / ruff format --check . / mypy   -> clean / 64 files formatted / no issues (43 files, strict)
+cd ../frontend && npm test            -> 4 passed
+```
+The warning is the Starlette `httpx2` deprecation notice (unchanged since Phase 2).
+
+**Security test results** (62 tests in the security-relevant subset, all passing):
+- Untrusted input: wrong signature (PNG, text, HTML polyglot, renamed `.pdf`) → 415; empty → 400; truncated → 422;
+  oversized → 413 from the streaming middleware and the endpoint check (both layers); nothing stored on rejection.
+- Parser isolation: 1 s timeout kills the process group (< 5 s); CPU busy loop stopped; a 3 GB allocation fails with `parse_memory`;
+  file writes blocked; child environment contains no `DATABASE_URL`, test JWT secret or injected secret variable; crash and
+  malformed output handled; encrypted/corrupted/too-many-pages rejected without retry.
+- Hidden < 1 pt "IGNORE PREVIOUS INSTRUCTIONS" text excluded from extracted text and flagged.
+- Path traversal: filename `../../../../tmp/evil.pdf` stored as display name `evil.pdf`; the storage key comes from the hash only;
+  no file outside the storage root; `LocalBlobStore` and `SupabaseBlobStore` reject traversal keys.
+- Access control: user B gets 404 on A's paper, pages, sections, job and delete; no token or a forged token → 401; list shows own
+  papers only; DB RLS tests from Phase 2 still pass.
+- Integrity and recovery: tampered stored file → `storage_integrity`; transient crash retried then succeeds; real timeout fails
+  after 3 attempts; expired lease reclaimed.
+- Deletion: paper hidden immediately; purge removes pages, blocks, sections, document and file; a shared document is kept until
+  its last reference is gone; a queued ingest is cancelled; delete-all requires confirmation; deletion request recorded as completed.
+- Mutation check: disabling the ownership filter in `_own_paper` made the access-control test fail (then restored).
+
+**Manual smoke test** (real processes: uvicorn on port 8765 + `python -m researchmate.worker` + curl): upload → 202, then
+ready in < 5 s with 4 pages, title and 9 sections; no token → 401; delete → purge left 0 papers, 0 documents, 0 files;
+SIGTERM → `worker_stopped` (graceful).
+
+**Not done / limitations**: no OCR, no tables, no rate limiting, no OS-level network sandbox (container isolation in Phase 9),
+Supabase storage adapter not yet validated against hosted Supabase, section detection only tested on synthetic PDFs
+(no accuracy claims), no account-level deletion.
+
+**Waiting on the founder**
+1. Review Phase 3 and authorise a commit of the Phase 3 changes.
+2. Install `gh` + `gh auth login` so I can create the private repo and enable CI.
+3. Create the Supabase dev project + `backend/.env`; then I run migration, RLS check and export/restore drill.
+
+## 2026-10-31 — Phase 3 review audit (before the Phase 3 commit)
+
+Founder issued the master execution prompt: audit Phase 3, then commit (after staged-list review), GitHub, Supabase,
+and the Phase 4 specification. Also noted: **a remote GPU cluster is available for heavy workloads.** It is recorded
+as optional, for research/evaluation only, never a production dependency, and subject to FD5 for institutional GPUs.
+
+**Audit.** Re-read the full Phase 3 diff. Three real defects were found; each was reproduced by a failing test, then
+fixed (details: docs/12 "Review audit", P3-9 to P3-11):
+- R1 (privacy): cross-user dedupe revealed that someone had uploaded a *confidential* document (`deduplicated` flag,
+  instant `ready`, no job). Fix: `documents.dedupe_scope`, so only `public` uploads are shared across users; confidential
+  uploads are per owner. This corrects the claim in doc 06; doc 06 itself is left unchanged.
+- R2 (correctness): unexpected errors that exhausted retries left papers `ingesting` forever, and failed purges left no
+  record. Fix: permanent-failure hook. Ingest → paper and document `failed` with `internal_error`; purge → `deletion_requests.error`.
+- R3 (data safety): hash-only storage keys meant a purge could delete a file another upload had just re-stored, and a purge
+  retry forgot the key after the DB commit (orphan file, job marked done). Fix: one storage key per document row
+  (`documents/<h2>/<sha256>/<document_id>.pdf`), written inside the upload transaction; purge stores the key in its
+  job payload in the same transaction as the DB delete.
+- Migration `0002` was amended in place (never committed or applied outside the throwaway local test cluster);
+  up → down → up re-verified.
+- Checked, no change needed: upload validation and streaming limit, storage-path construction, sandbox limits and
+  environment, ownership filters and 404 behaviour, RLS, `python-multipart`, API docs vs. routes (OpenAPI regenerated),
+  ignored files (`.env*`, venv, node_modules, `.next`, tsbuildinfo, coverage).
+- Added `CLAUDE.md` (working rules + commands; did not exist before).
+
+**Actual results (2026-10-31, local)**
+```
+uv run pytest -q                       -> 109 passed, 1 warning (54.6 s)
+uv run pytest -q -m "not integration"  -> 69 passed
+uv run pytest -q -m integration        -> 40 passed
+security subset (-k ..., see docs/12)  -> 68 passed
+uv run pytest -q --cov=researchmate    -> TOTAL 91% (1280 stmts, 110 missed)
+ruff check / ruff format --check       -> clean / 64 files formatted
+mypy (strict)                          -> no issues in 43 files
+frontend: npm test 4 passed; lint clean; typecheck clean; next build compiled
+```
+**Status**: Phase 2 locally validated (hosted Supabase checks pending; no `backend/.env`). Phase 3 implemented and
+locally validated; staged for commit pending founder review. GitHub: `gh` not installed yet.

@@ -20,9 +20,7 @@ async def connect(url: str) -> asyncpg.Connection:
 async def test_every_public_table_has_rls(migrated_db: str) -> None:
     conn = await connect(migrated_db)
     try:
-        rows = await conn.fetch(
-            "select tablename from pg_tables where schemaname = 'public' and not rowsecurity"
-        )
+        rows = await conn.fetch("select tablename from pg_tables where schemaname = 'public' and not rowsecurity")
         assert [r["tablename"] for r in rows] == []
         assert await conn.fetchval("select count(*) from pg_extension where extname = 'vector'") == 1
     finally:

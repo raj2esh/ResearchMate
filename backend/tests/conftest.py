@@ -66,9 +66,7 @@ def migrated_db() -> str:
             pytest.fail(f"refusing to reset a database that is not the local test cluster: {url}")
         status = subprocess.run([str(script), "status"], capture_output=True, text=True)
         if status.returncode != 0:
-            pytest.fail(
-                "local test Postgres is not running: run `scripts/localdb.sh init && scripts/localdb.sh start`"
-            )
+            pytest.fail("local test Postgres is not running: run `scripts/localdb.sh init && scripts/localdb.sh start`")
         subprocess.run([str(script), "reset"], check=True, capture_output=True)
     subprocess.run(["alembic", "upgrade", "head"], cwd=BACKEND, check=True, capture_output=True)
     return url

@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from functools import lru_cache
+import asyncio
 
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from researchmate.config import get_settings
+
+# asyncpg connections are bound to the event loop that created them, so keep one engine per loop
+# (the API server, the worker and test clients may each run their own loop).
+_engines: dict[int, AsyncEngine] = {}
 
 
 def to_async_url(url: str) -> str:
@@ -14,16 +18,21 @@ def to_async_url(url: str) -> str:
     return url
 
 
-@lru_cache
 def get_engine() -> AsyncEngine:
-    settings = get_settings()
-    if settings.database_url is None:
-        raise RuntimeError("DATABASE_URL is not set")
-    return create_async_engine(
-        to_async_url(settings.database_url.get_secret_value()), pool_pre_ping=True, pool_size=5
-    )
+    loop_id = id(asyncio.get_running_loop())
+    engine = _engines.get(loop_id)
+    if engine is None:
+        settings = get_settings()
+        if settings.database_url is None:
+            raise RuntimeError("DATABASE_URL is not set")
+        engine = create_async_engine(
+            to_async_url(settings.database_url.get_secret_value()), pool_pre_ping=True, pool_size=5
+        )
+        _engines[loop_id] = engine
+    return engine
 
 
-@lru_cache
-def get_sessionmaker() -> async_sessionmaker:  # type: ignore[type-arg]
-    return async_sessionmaker(get_engine(), expire_on_commit=False)
+async def dispose_engines() -> None:
+    for engine in list(_engines.values()):
+        await engine.dispose()
+    _engines.clear()

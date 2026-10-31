@@ -5,6 +5,7 @@ Supabase Storage in dev/prod, a local directory in tests.
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Protocol
 
@@ -29,16 +30,21 @@ class LocalBlobStore:
             raise ValueError(f"invalid storage key: {key!r}")
         return path
 
+    # file I/O runs in a thread so large PDFs do not block the event loop
     async def put(self, key: str, data: bytes, content_type: str) -> None:
         path = self._path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+
+        def write() -> None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+        await asyncio.to_thread(write)
 
     async def get(self, key: str) -> bytes:
-        return self._path(key).read_bytes()
+        return await asyncio.to_thread(self._path(key).read_bytes)
 
     async def delete(self, key: str) -> None:
-        self._path(key).unlink(missing_ok=True)
+        await asyncio.to_thread(self._path(key).unlink, missing_ok=True)
 
     async def exists(self, key: str) -> bool:
-        return self._path(key).is_file()
+        return await asyncio.to_thread(self._path(key).is_file)

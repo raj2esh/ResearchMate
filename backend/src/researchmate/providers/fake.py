@@ -21,9 +21,7 @@ class FakeLLMProvider:
         self.calls.append(req)
         text = self._responder(req)
         n_in = sum(len(m.content.split()) for m in req.messages)
-        return LLMResponse(
-            text=text, model=self.model, usage=Usage(input_tokens=n_in, output_tokens=len(text.split()))
-        )
+        return LLMResponse(text=text, model=self.model, usage=Usage(input_tokens=n_in, output_tokens=len(text.split())))
 
     def estimate_cost(self, usage: Usage) -> Decimal:
         return Decimal(0)

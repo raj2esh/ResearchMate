@@ -4,12 +4,13 @@ Research-grade AI assistant that turns Computer Vision / Deep Learning papers in
 specifications** — every value backed by a verifiable quote from the paper, or explicitly marked missing,
 ambiguous or contradictory. It never invents experimental details.
 
-> **Status: Phase 2 (repository & environment setup) — backend/frontend skeletons, no product features yet.**
+> **Status: Phase 3 (PDF ingestion) implemented and locally validated. Phase 2 hosted Supabase checks pending.**
 > v1 scope: Computer Vision / Deep Learning papers.
 > See [PROGRESS.md](PROGRESS.md) for the running update log.
 
 ## Planned features (MVP)
-- Upload PDFs; extract text, sections, tables, captions, page numbers.
+- Upload PDFs; extract text, sections, tables, captions, page numbers. *(Phase 3: upload, validation, dedupe,
+  sandboxed text/metadata/section extraction and deletion are implemented; tables come later.)*
 - Question answering with page-level evidence.
 - Methodology explanation; architecture, dataset, preprocessing and training-config extraction
   (optimizer, LR, scheduler, epochs, batch size, losses).
@@ -36,12 +37,13 @@ GPU via an OpenAI-compatible endpoint) · pytest, Vitest, Playwright. Runs entir
 | 09 | [MVP acceptance criteria](docs/09_mvp_acceptance.md) |
 | 10 | [Founder decisions + requirement addenda (binding)](docs/10_founder_decisions_and_addenda.md) |
 | 11 | [Phase 2 plan](docs/11_phase2_plan.md) |
+| 12 | [Phase 3: PDF ingestion design note](docs/12_phase3_ingestion.md) · [Ingestion API](docs/api/ingestion.md) · [OpenAPI](docs/api/openapi.json) |
 | — | [Configuration reference](docs/configuration.md) · [Supabase setup](docs/supabase_setup.md) · [Data export & recovery](docs/data_export_recovery.md) · [Provider policies](docs/provider_policies.md) · [Consent text draft](docs/privacy_disclosure_draft.md) |
 
 ## Roadmap
 1. Requirements & architecture ✅ (approved 2026-10-31)
-2. Repository & environment setup ← **current**
-3. PDF ingestion & document storage
+2. Repository & environment setup ✅ locally validated (hosted Supabase checks pending)
+3. PDF ingestion & document storage ← **current** (implemented, awaiting review)
 4. Paper QA with evidence
 5. Experiment-configuration extraction
 6. Missing-information & contradiction detection
@@ -65,13 +67,17 @@ uv run ruff check . && uv run mypy
 # run the API against the local DB
 export ENVIRONMENT=dev DB_TARGET=local DATABASE_URL=$(scripts/localdb.sh url)
 uv run alembic upgrade head
-uv run uvicorn researchmate.api.main:app --reload    # http://localhost:8000/v1/health
+uv run uvicorn researchmate.api.main:app --reload    # http://localhost:8000/docs
+uv run python -m researchmate.worker                 # second terminal: parses uploads, runs deletions
 
 # frontend (placeholder only)
 cd ../frontend
 npm install && npm test && npm run build
 npm run dev                                           # http://localhost:3000
 ```
+
+Test subsets: `uv run pytest -m "not integration"` (no DB), `uv run pytest -m integration` (local DB),
+`uv run pytest --cov=researchmate` (coverage). Integration tests reset only the private test cluster.
 
 Stop the test cluster when done to free RAM: `backend/scripts/localdb.sh stop`.
 For the hosted dev database see [docs/supabase_setup.md](docs/supabase_setup.md). All variables:
