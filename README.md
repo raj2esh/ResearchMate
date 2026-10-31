@@ -38,6 +38,7 @@ GPU via an OpenAI-compatible endpoint) · pytest, Vitest, Playwright. Runs entir
 | 10 | [Founder decisions + requirement addenda (binding)](docs/10_founder_decisions_and_addenda.md) |
 | 11 | [Phase 2 plan](docs/11_phase2_plan.md) |
 | 12 | [Phase 3: PDF ingestion design note](docs/12_phase3_ingestion.md) · [Ingestion API](docs/api/ingestion.md) · [OpenAPI](docs/api/openapi.json) |
+| 13 | [Phase 4 spec: evidence-grounded extraction](docs/13_phase4_extraction_spec.md) · [Research plan](docs/research/phase4_research_plan.md) (proposed, not implemented) |
 | — | [Configuration reference](docs/configuration.md) · [Supabase setup](docs/supabase_setup.md) · [Data export & recovery](docs/data_export_recovery.md) · [Provider policies](docs/provider_policies.md) · [Consent text draft](docs/privacy_disclosure_draft.md) |
 
 ## Roadmap

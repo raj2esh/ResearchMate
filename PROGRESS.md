@@ -209,3 +209,42 @@ frontend: npm test 4 passed; lint clean; typecheck clean; next build compiled
 ```
 **Status**: Phase 2 locally validated (hosted Supabase checks pending; no `backend/.env`). Phase 3 implemented and
 locally validated; staged for commit pending founder review. GitHub: `gh` not installed yet.
+
+## 2026-10-31 — Phase 3 committed; private GitHub repo + CI live
+
+- Phase 3 commit (founder-approved staged list): `08cb0ebc4b344846ddda9ab3646662a2465e7a9b`
+  `feat(ingestion): add secure PDF upload and isolated parsing`.
+- Founder installed `gh` and logged in as `raj2esh` (token scopes: repo, workflow, read:org, gist).
+- Created **private** repo `https://github.com/raj2esh/ResearchMate` (checked first that the name did not exist);
+  remote `origin`; pushed `main` normally (no force, history preserved). Actions enabled (`allowed_actions: all`).
+- First CI run (41160884140): `test` job **passed** (ruff, mypy, 109 pytest on pgvector/pg17). The `secrets` job **failed**
+  for a tooling reason, not a leak: `gitleaks-action@v2` diffs from `<first-commit>^`, and the root commit has no
+  parent, so it scanned ~0 bytes.
+- Fix commit `8b70632` `ci: scan full history with pinned gitleaks CLI; allow manual runs`: gitleaks v8.30.1 CLI,
+  checksum-verified, over the full history; `workflow_dispatch` added to both workflows.
+- CI after the fix (all success):
+  - backend 41161035606: tests `109 passed`, coverage `TOTAL 91%`; gitleaks `3 commits scanned … no leaks found`.
+  - frontend 41161035467 (push) and 41161046729 (manual): lint, typecheck, vitest, `next build` compiled.
+- CI annotations to handle later (no failures): Node 20 deprecation for `actions/checkout@v4` / `setup-uv@v6` /
+  `setup-node@v4`; `ubuntu-latest` is moving to Ubuntu 26.
+- Supabase hosted validation: still pending (`backend/.env` not created).
+
+## 2026-10-31 — Phase 4 specification and research plan (documents only)
+
+- Literature scan (12 web searches + 3 abstract pages read; **not a systematic review**). Closest prior work:
+  HyperPIE (ECIR 2024), SA-Bench (Findings EMNLP 2026), Reproducibility Copilot (AAAI 2026 RAI workshop), PaperBench
+  (ICML 2025), CORE-Bench (TMLR 2024), Paper2Code (ICLR 2026), SciREX/AxCell (2020), Qasper (NAACL 2021),
+  reproducibility checklists, citation-attribution verification work. The scan found no work combining all four:
+  per-parameter CV/DL configuration extraction, deterministic span+page evidence verification, an explicit gap-status
+  taxonomy, and multiple configurations per paper. This is **tentative**, and **no novelty is claimed** until a
+  systematic review is done.
+- `docs/13_phase4_extraction_spec.md`: data model (configuration tree with inheritance; parameter record with
+  normalised value, original text, evidence, context, source type, confidence band); 8-status vocabulary (the 6
+  required plus `inferred` and `referenced_elsewhere` from doc 10); CV/DL field vocabulary with normalisation
+  rules; pipeline; deterministic verification gate; rules-only mode (works for confidential papers, zero spend);
+  LLM gates; security; increments 4.0–4.5 with acceptance criteria (4.0–4.3 need no LLM); founder decisions.
+- `docs/research/phase4_research_plan.md`: related work with sources, tentative gap, RQ1–RQ5, falsifiable
+  H1–H3, RM-CV-Bench plan (pilot 20 → target 100–200; a target, not a dataset), baselines B0–B3 vs full system,
+  metrics, ablations, threats to validity. The remote GPU cluster is listed for optional open-weight baselines,
+  subject to FD5 permission.
+- Nothing implemented; no experiments run; no results.
